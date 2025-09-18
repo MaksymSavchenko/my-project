@@ -6,11 +6,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Article
+import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LibraryBooks
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -26,7 +32,10 @@ import java.util.*
 @Composable
 fun SessionListScreen(
     onNewChat: () -> Unit,
-    onChatSelected: (Long) -> Unit
+    onChatSelected: (Long) -> Unit,
+    onNewsClicked: () -> Unit,
+    onLibraryClicked: () -> Unit,
+    onAboutClicked: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val database = ChatDatabase.getDatabase(context)
@@ -37,13 +46,47 @@ fun SessionListScreen(
     val viewModel = remember { SessionListViewModel(repository) }
     val uiState by viewModel.uiState.collectAsState()
     var showDeleteAllDialog by remember { mutableStateOf(false) }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("MyChat") }
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            DrawerContent(
+                onNewsClicked = {
+                    scope.launch { drawerState.close() }
+                    onNewsClicked()
+                },
+                onLibraryClicked = {
+                    scope.launch { drawerState.close() }
+                    onLibraryClicked()
+                },
+                onChatClicked = {
+                    scope.launch { drawerState.close() }
+                    onNewChat()
+                },
+                onAboutClicked = {
+                    scope.launch { drawerState.close() }
+                    onAboutClicked()
+                }
             )
-        },
+        }
+    ) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text("MyChat") },
+                    navigationIcon = {
+                        IconButton(onClick = {
+                            scope.launch {
+                                drawerState.open()
+                            }
+                        }) {
+                            Icon(Icons.Default.Menu, contentDescription = "Menu")
+                        }
+                    }
+                )
+            },
         floatingActionButton = {
             FloatingActionButton(
                 onClick = onNewChat,
@@ -152,6 +195,62 @@ fun SessionListScreen(
                 }
             }
         )
+    }
+    }
+}
+
+@Composable
+fun DrawerContent(
+    onNewsClicked: () -> Unit,
+    onLibraryClicked: () -> Unit,
+    onChatClicked: () -> Unit,
+    onAboutClicked: () -> Unit
+) {
+    ModalDrawerSheet {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            Text(
+                text = "MyChat",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 16.dp)
+            )
+
+            Divider()
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            NavigationDrawerItem(
+                icon = { Icon(Icons.Default.Article, contentDescription = null) },
+                label = { Text("News") },
+                selected = false,
+                onClick = onNewsClicked
+            )
+
+            NavigationDrawerItem(
+                icon = { Icon(Icons.Default.LibraryBooks, contentDescription = null) },
+                label = { Text("Library") },
+                selected = false,
+                onClick = onLibraryClicked
+            )
+
+            NavigationDrawerItem(
+                icon = { Icon(Icons.Default.Chat, contentDescription = null) },
+                label = { Text("AI-Chat") },
+                selected = true,
+                onClick = onChatClicked
+            )
+
+            NavigationDrawerItem(
+                icon = { Icon(Icons.Default.Info, contentDescription = null) },
+                label = { Text("About") },
+                selected = false,
+                onClick = onAboutClicked
+            )
+        }
     }
 }
 

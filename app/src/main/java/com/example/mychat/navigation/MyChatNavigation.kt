@@ -5,9 +5,12 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.example.mychat.ui.screen.AboutScreen
 import com.example.mychat.ui.screen.ApiKeySetupScreen
 import com.example.mychat.ui.screen.ChatScreen
+import com.example.mychat.ui.screen.LibraryScreen
 import com.example.mychat.ui.screen.ModelSelectionScreen
+import com.example.mychat.ui.screen.NewsScreen
 import com.example.mychat.ui.screen.SessionListScreen
 
 @Composable
@@ -35,6 +38,15 @@ fun MyChatNavigation(
                 },
                 onChatSelected = { sessionId ->
                     navController.navigate(Screen.Chat.createRoute(sessionId))
+                },
+                onNewsClicked = {
+                    navController.navigate(Screen.News.route)
+                },
+                onLibraryClicked = {
+                    navController.navigate(Screen.Library.route)
+                },
+                onAboutClicked = {
+                    navController.navigate(Screen.About.route)
                 }
             )
         }
@@ -73,6 +85,30 @@ fun MyChatNavigation(
             val sessionId = backStackEntry.arguments?.getString("sessionId")?.toLongOrNull()
             ChatScreen(
                 sessionId = sessionId,
+                onBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable(Screen.News.route) {
+            NewsScreen(
+                onBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable(Screen.Library.route) {
+            LibraryScreen(
+                onBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable(Screen.About.route) {
+            AboutScreen(
                 onBack = {
                     navController.popBackStack()
                 }

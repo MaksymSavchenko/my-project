@@ -10,4 +10,7 @@ sealed class Screen(val route: String) {
         fun createRoute(modelId: String, modelName: String) = "new_chat/$modelId/$modelName"
     }
     object SessionList : Screen("session_list")
+    object News : Screen("news")
+    object Library : Screen("library")
+    object About : Screen("about")
 }

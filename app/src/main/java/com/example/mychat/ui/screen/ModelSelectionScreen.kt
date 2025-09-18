@@ -5,15 +5,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.mychat.data.SearchHistoryManager
 import com.example.mychat.data.database.ChatDatabase
 import com.example.mychat.data.repository.ChatRepository
 import com.example.mychat.ui.viewmodel.ModelSelectionViewModel
@@ -32,6 +37,10 @@ fun ModelSelectionScreen(
     )
     val viewModel = remember { ModelSelectionViewModel(repository) }
     val uiState by viewModel.uiState.collectAsState()
+    var searchQuery by remember { mutableStateOf("") }
+    val searchHistoryManager = remember { SearchHistoryManager(context) }
+    val searchHistory by searchHistoryManager.searchHistory.collectAsState()
+    var showSearchHistory by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -101,20 +110,106 @@ fun ModelSelectionScreen(
                     }
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(uiState.models) { model ->
-                        ModelCard(
-                            model = model,
-                            isSelected = uiState.selectedModel?.id == model.id,
-                            onClick = {
-                                viewModel.selectModel(model)
-                                onModelSelected(model)
-                            }
+                Column {
+                    // Search bar with history
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = {
+                                searchQuery = it
+                                showSearchHistory = it.isEmpty() && searchHistory.isNotEmpty()
+                                // Save to history when user types and then clears or changes
+                                if (it.isNotBlank() && it != searchQuery) {
+                                    searchHistoryManager.addSearchQuery(it)
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { focusState ->
+                                    if (focusState.isFocused && searchQuery.isEmpty()) {
+                                        showSearchHistory = searchHistory.isNotEmpty()
+                                    } else if (!focusState.isFocused) {
+                                        showSearchHistory = false
+                                    }
+                                },
+                            placeholder = { Text("Search models...") },
+                            leadingIcon = {
+                                Icon(Icons.Default.Search, contentDescription = "Search")
+                            },
+                            trailingIcon = {
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = {
+                                        searchQuery = ""
+                                        showSearchHistory = false
+                                    }) {
+                                        Icon(Icons.Default.Clear, contentDescription = "Clear")
+                                    }
+                                }
+                            },
+                            singleLine = true
                         )
+
+                        // Search history dropdown
+                        if (showSearchHistory && searchHistory.isNotEmpty()) {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .offset(y = 56.dp),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+                            ) {
+                                Column {
+                                    searchHistory.take(5).forEach { historyItem ->
+                                        TextButton(
+                                            onClick = {
+                                                searchQuery = historyItem
+                                                showSearchHistory = false
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                text = historyItem,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                textAlign = TextAlign.Start
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Filtered models list
+                    val filteredModels = remember(uiState.models, searchQuery) {
+                        if (searchQuery.isEmpty()) {
+                            uiState.models
+                        } else {
+                            uiState.models.filter { model ->
+                                model.name.contains(searchQuery, ignoreCase = true) ||
+                                model.description?.contains(searchQuery, ignoreCase = true) == true ||
+                                model.id.contains(searchQuery, ignoreCase = true)
+                            }
+                        }
+                    }
+
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(filteredModels) { model ->
+                            ModelCard(
+                                model = model,
+                                isSelected = uiState.selectedModel?.id == model.id,
+                                onClick = {
+                                    viewModel.selectModel(model)
+                                    onModelSelected(model)
+                                }
+                            )
+                        }
                     }
                 }
             }
