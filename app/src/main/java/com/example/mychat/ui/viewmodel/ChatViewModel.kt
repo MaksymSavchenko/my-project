@@ -89,6 +89,18 @@ class ChatViewModel(
             // Add user message to database
             chatRepository.insertMessage(userMessage)
 
+            // Update session title if this is the first message
+            val currentSession = _uiState.value.session
+            if (currentSession != null && currentSession.title == "New Chat") {
+                val shortTitle = generateShortTitle(content)
+                val updatedSession = currentSession.copy(
+                    title = shortTitle,
+                    lastMessageAt = System.currentTimeMillis()
+                )
+                chatRepository.updateSession(updatedSession)
+                _uiState.value = _uiState.value.copy(session = updatedSession)
+            }
+
             _uiState.value = _uiState.value.copy(
                 isLoading = true,
                 error = null
@@ -150,6 +162,110 @@ class ChatViewModel(
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     error = "Failed to send message: ${e.message}"
+                )
+            }
+        }
+    }
+    
+    private fun generateShortTitle(content: String): String {
+        // Take first 50 characters and clean up
+        val cleaned = content.trim()
+            .replace("\n", " ")
+            .replace(Regex("\\s+"), " ")
+        
+        return if (cleaned.length <= 50) {
+            cleaned
+        } else {
+            cleaned.take(47) + "..."
+        }
+    }
+
+    fun editMessage(messageId: Long, newContent: String) {
+        if (newContent.isBlank() || currentSessionId == null) return
+
+        viewModelScope.launch {
+            try {
+                // Get all messages to find the one to edit and subsequent messages
+                val messagesFlow = chatRepository.getMessagesBySessionId(currentSessionId!!)
+                val messages = messagesFlow.first()
+                
+                val messageIndex = messages.indexOfFirst { it.id == messageId }
+                if (messageIndex == -1) return@launch
+                
+                val messageToEdit = messages[messageIndex]
+                if (!messageToEdit.isFromUser) return@launch // Can only edit user messages
+                
+                // Update the user message
+                val updatedMessage = messageToEdit.copy(content = newContent)
+                chatRepository.updateMessage(updatedMessage)
+                
+                // Delete all messages after the edited message (AI responses)
+                val messagesToDelete = messages.subList(messageIndex + 1, messages.size)
+                messagesToDelete.forEach { message ->
+                    chatRepository.deleteMessage(message)
+                }
+                
+                // Regenerate AI response
+                _uiState.value = _uiState.value.copy(
+                    isLoading = true,
+                    error = null
+                )
+                
+                val apiKey = secureStorage.getApiKey()
+                if (apiKey == null) {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = "API key not found"
+                    )
+                    return@launch
+                }
+                
+                // Get updated conversation history
+                val updatedMessagesFlow = chatRepository.getMessagesBySessionId(currentSessionId!!)
+                val updatedMessages = updatedMessagesFlow.first()
+                val chatMessages = updatedMessages.map { message ->
+                    ChatMessage(
+                        role = if (message.isFromUser) "user" else "assistant",
+                        content = message.content
+                    )
+                }
+                
+                val result = chatRepository.sendMessage(
+                    apiKey = apiKey,
+                    model = _uiState.value.selectedModel?.id ?: "",
+                    messages = chatMessages
+                )
+                
+                result.fold(
+                    onSuccess = { response ->
+                        val aiMessage = Message(
+                            sessionId = currentSessionId!!,
+                            content = response,
+                            isFromUser = false
+                        )
+                        chatRepository.insertMessage(aiMessage)
+                        
+                        // Update session timestamp
+                        val currentSession = _uiState.value.session
+                        if (currentSession != null) {
+                            chatRepository.updateSession(
+                                currentSession.copy(lastMessageAt = System.currentTimeMillis())
+                            )
+                        }
+                        
+                        _uiState.value = _uiState.value.copy(isLoading = false)
+                    },
+                    onFailure = { exception ->
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            error = "Failed to regenerate response: ${exception.message}"
+                        )
+                    }
+                )
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    error = "Failed to edit message: ${e.message}"
                 )
             }
         }

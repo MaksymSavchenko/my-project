@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.Article
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryBooks
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -146,7 +147,8 @@ fun SessionListScreen(
                         SessionCard(
                             session = session,
                             onClick = { onChatSelected(session.id) },
-                            onDelete = { viewModel.deleteSession(session) }
+                            onDelete = { viewModel.deleteSession(session) },
+                            onRename = { newTitle -> viewModel.renameSession(session, newTitle) }
                         )
                     }
                 }
@@ -258,9 +260,12 @@ fun DrawerContent(
 fun SessionCard(
     session: ChatSession,
     onClick: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onRename: (String) -> Unit
 ) {
     var showMenu by remember { mutableStateOf(false) }
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var newTitle by remember { mutableStateOf(session.title) }
 
     Card(
         onClick = onClick,
@@ -311,6 +316,17 @@ fun SessionCard(
                     onDismissRequest = { showMenu = false }
                 ) {
                     DropdownMenuItem(
+                        text = { Text("Rename") },
+                        onClick = {
+                            newTitle = session.title
+                            showRenameDialog = true
+                            showMenu = false
+                        },
+                        leadingIcon = {
+                            Icon(Icons.Default.Edit, contentDescription = null)
+                        }
+                    )
+                    DropdownMenuItem(
                         text = { Text("Delete") },
                         onClick = {
                             onDelete()
@@ -323,5 +339,38 @@ fun SessionCard(
                 }
             }
         }
+    }
+    
+    // Rename dialog
+    if (showRenameDialog) {
+        AlertDialog(
+            onDismissRequest = { showRenameDialog = false },
+            title = { Text("Rename Chat") },
+            text = {
+                OutlinedTextField(
+                    value = newTitle,
+                    onValueChange = { newTitle = it },
+                    label = { Text("Chat Title") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (newTitle.isNotBlank()) {
+                            onRename(newTitle)
+                            showRenameDialog = false
+                        }
+                    }
+                ) {
+                    Text("Rename")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRenameDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }

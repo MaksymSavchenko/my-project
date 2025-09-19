@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -36,6 +37,7 @@ fun ApiKeySetupScreen(
     val uiState by viewModel.uiState.collectAsState()
     var apiKey by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
 
     LaunchedEffect(uiState.hasApiKey) {
         if (uiState.hasApiKey) {
@@ -129,7 +131,7 @@ fun ApiKeySetupScreen(
         )
 
         TextButton(
-            onClick = { /* Open browser to OpenRouter */ }
+            onClick = { uriHandler.openUri("https://openrouter.ai/") }
         ) {
             Text("Get one from OpenRouter")
         }

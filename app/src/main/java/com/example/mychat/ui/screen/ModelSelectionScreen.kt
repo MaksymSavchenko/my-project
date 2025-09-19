@@ -8,17 +8,16 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.mychat.data.SearchHistoryManager
 import com.example.mychat.data.database.ChatDatabase
 import com.example.mychat.data.repository.ChatRepository
 import com.example.mychat.ui.viewmodel.ModelSelectionViewModel
@@ -37,10 +36,34 @@ fun ModelSelectionScreen(
     )
     val viewModel = remember { ModelSelectionViewModel(repository) }
     val uiState by viewModel.uiState.collectAsState()
-    var searchQuery by remember { mutableStateOf("") }
-    val searchHistoryManager = remember { SearchHistoryManager(context) }
-    val searchHistory by searchHistoryManager.searchHistory.collectAsState()
-    var showSearchHistory by remember { mutableStateOf(false) }
+    var customModelInput by remember { mutableStateOf("") }
+    val uriHandler = LocalUriHandler.current
+    
+    // Preselected models
+    val preselectedModels = remember {
+        listOf(
+            com.example.mychat.data.model.OpenRouterModel(
+                id = "openai/gpt-oss-20b:free",
+                name = "GPT-OSS-20B (Free)",
+                description = "Open source GPT model with 20B parameters"
+            ),
+            com.example.mychat.data.model.OpenRouterModel(
+                id = "google/gemini-2.0-flash-exp:free",
+                name = "Gemini 2.0 Flash (Free)",
+                description = "Google's latest experimental Gemini model"
+            ),
+            com.example.mychat.data.model.OpenRouterModel(
+                id = "openrouter/sonoma-sky-alpha",
+                name = "Sonoma Sky Alpha",
+                description = "Advanced conversational AI model"
+            ),
+            com.example.mychat.data.model.OpenRouterModel(
+                id = "deepseek/deepseek-chat-v3.1:free",
+                name = "DeepSeek Chat v3.1 (Free)",
+                description = "High-performance chat model with reasoning capabilities"
+            )
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -111,96 +134,145 @@ fun ModelSelectionScreen(
                 }
             } else {
                 Column {
-                    // Search bar with history
-                    Box(
+                    // Custom model section with recommended models
+                    Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = {
-                                searchQuery = it
-                                showSearchHistory = it.isEmpty() && searchHistory.isNotEmpty()
-                                // Save to history when user types and then clears or changes
-                                if (it.isNotBlank() && it != searchQuery) {
-                                    searchHistoryManager.addSearchQuery(it)
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .onFocusChanged { focusState ->
-                                    if (focusState.isFocused && searchQuery.isEmpty()) {
-                                        showSearchHistory = searchHistory.isNotEmpty()
-                                    } else if (!focusState.isFocused) {
-                                        showSearchHistory = false
-                                    }
-                                },
-                            placeholder = { Text("Search models...") },
-                            leadingIcon = {
-                                Icon(Icons.Default.Search, contentDescription = "Search")
-                            },
-                            trailingIcon = {
-                                if (searchQuery.isNotEmpty()) {
-                                    IconButton(onClick = {
-                                        searchQuery = ""
-                                        showSearchHistory = false
-                                    }) {
-                                        Icon(Icons.Default.Clear, contentDescription = "Clear")
-                                    }
-                                }
-                            },
-                            singleLine = true
+                            .padding(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer
                         )
-
-                        // Search history dropdown
-                        if (showSearchHistory && searchHistory.isNotEmpty()) {
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .offset(y = 56.dp),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-                            ) {
-                                Column {
-                                    searchHistory.take(5).forEach { historyItem ->
-                                        TextButton(
-                                            onClick = {
-                                                searchQuery = historyItem
-                                                showSearchHistory = false
-                                            },
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Text(
-                                                text = historyItem,
-                                                modifier = Modifier.fillMaxWidth(),
-                                                textAlign = TextAlign.Start
-                                            )
-                                        }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp)
+                        ) {
+                            Text(
+                                text = "Custom Model",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            
+                            Spacer(modifier = Modifier.height(12.dp))
+                            
+                            // 1. Recommended models
+                            Text(
+                                text = "Recommended Models",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            
+                            preselectedModels.forEach { model ->
+                                ModelCard(
+                                    model = model,
+                                    isSelected = uiState.selectedModel?.id == model.id,
+                                    onClick = {
+                                        viewModel.selectModel(model)
+                                        onModelSelected(model)
                                     }
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                            }
+                            
+                            Spacer(modifier = Modifier.height(16.dp))
+                            
+                            // 2. "Find your AI model" button
+                            Button(
+                                onClick = {
+                                    uriHandler.openUri("https://openrouter.ai/models?max_price=0&order=top-weekly")
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.OpenInNew,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    "Find your AI model",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium
+                                )
+                            }
+                            
+                            Spacer(modifier = Modifier.height(8.dp))
+                            
+                            TextButton(
+                                onClick = {
+                                    uriHandler.openUri("https://openrouter.ai/")
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.textButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.primary
+                                )
+                            ) {
+                                Text(
+                                    "Need an API key? Get started here",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            
+                            Spacer(modifier = Modifier.height(16.dp))
+                            
+                            // 3. Custom model input
+                            Text(
+                                text = "Or enter a custom model ID",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = customModelInput,
+                                    onValueChange = { customModelInput = it },
+                                    placeholder = { Text("e.g., anthropic/claude-3-haiku") },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Button(
+                                    onClick = {
+                                        if (customModelInput.isNotBlank()) {
+                                            val customModel = com.example.mychat.data.model.OpenRouterModel(
+                                                id = customModelInput,
+                                                name = customModelInput.split("/").lastOrNull() ?: customModelInput,
+                                                description = "Custom model"
+                                            )
+                                            viewModel.selectModel(customModel)
+                                            onModelSelected(customModel)
+                                        }
+                                    },
+                                    enabled = customModelInput.isNotBlank()
+                                ) {
+                                    Text("Use")
                                 }
                             }
                         }
                     }
-
-                    // Filtered models list
-                    val filteredModels = remember(uiState.models, searchQuery) {
-                        if (searchQuery.isEmpty()) {
-                            uiState.models
-                        } else {
-                            uiState.models.filter { model ->
-                                model.name.contains(searchQuery, ignoreCase = true) ||
-                                model.description?.contains(searchQuery, ignoreCase = true) == true ||
-                                model.id.contains(searchQuery, ignoreCase = true)
-                            }
-                        }
-                    }
-
+                    
+                    Spacer(modifier = Modifier.height(16.dp))
+                    
+                    // All available models list
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(filteredModels) { model ->
+                        items(uiState.models) { model ->
                             ModelCard(
                                 model = model,
                                 isSelected = uiState.selectedModel?.id == model.id,

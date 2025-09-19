@@ -56,6 +56,19 @@ class SessionListViewModel(
         }
     }
 
+    fun renameSession(session: ChatSession, newTitle: String) {
+        viewModelScope.launch {
+            try {
+                val updatedSession = session.copy(title = newTitle)
+                chatRepository.updateSession(updatedSession)
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    error = "Failed to rename session: ${e.message}"
+                )
+            }
+        }
+    }
+
     fun clearError() {
         _uiState.value = _uiState.value.copy(error = null)
     }

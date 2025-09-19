@@ -42,6 +42,12 @@ class ChatRepository constructor(
     suspend fun insertMessages(messages: List<Message>) = 
         messageDao.insertMessages(messages)
     
+    suspend fun updateMessage(message: Message) = 
+        messageDao.updateMessage(message)
+    
+    suspend fun deleteMessage(message: Message) = 
+        messageDao.deleteMessage(message)
+    
     suspend fun deleteMessagesBySessionId(sessionId: Long) = 
         messageDao.deleteMessagesBySessionId(sessionId)
 

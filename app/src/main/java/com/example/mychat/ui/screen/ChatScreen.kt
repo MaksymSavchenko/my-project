@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -110,6 +111,7 @@ fun ChatScreen(
                     sessionId = session.id,
                     listState = listState,
                     repository = repository,
+                    onEditMessage = { messageId, newContent -> viewModel.editMessage(messageId, newContent) },
                     modifier = Modifier.weight(1f)
                 )
             } else {
@@ -169,9 +171,20 @@ fun MessagesList(
     sessionId: Long,
     listState: androidx.compose.foundation.lazy.LazyListState,
     repository: ChatRepository,
+    onEditMessage: (Long, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val messages by repository.getMessagesBySessionId(sessionId).collectAsState(initial = emptyList())
+    val coroutineScope = rememberCoroutineScope()
+
+    // Auto-scroll to bottom when new messages are added
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) {
+            coroutineScope.launch {
+                listState.animateScrollToItem(messages.size - 1)
+            }
+        }
+    }
 
     LazyColumn(
         state = listState,
@@ -180,13 +193,19 @@ fun MessagesList(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(messages) { message ->
-            MessageBubble(message = message)
+            MessageBubble(
+                message = message,
+                onEditMessage = onEditMessage
+            )
         }
     }
 }
 
 @Composable
-fun MessageBubble(message: Message) {
+fun MessageBubble(
+    message: Message,
+    onEditMessage: (Long, String) -> Unit
+) {
     val isUser = message.isFromUser
     val backgroundColor = if (isUser) 
         MaterialTheme.colorScheme.primary 
@@ -197,6 +216,9 @@ fun MessageBubble(message: Message) {
         MaterialTheme.colorScheme.onPrimary
     else
         MaterialTheme.colorScheme.onSurfaceVariant
+
+    var showEditDialog by remember { mutableStateOf(false) }
+    var editText by remember { mutableStateOf(message.content) }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -221,13 +243,70 @@ fun MessageBubble(message: Message) {
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(message.timestamp)),
-                    color = textColor.copy(alpha = 0.7f),
-                    style = MaterialTheme.typography.bodySmall
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(message.timestamp)),
+                        color = textColor.copy(alpha = 0.7f),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    
+                    // Edit button for user messages
+                    if (isUser) {
+                        IconButton(
+                            onClick = {
+                                editText = message.content
+                                showEditDialog = true
+                            },
+                            modifier = Modifier.size(20.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Edit,
+                                contentDescription = "Edit message",
+                                modifier = Modifier.size(16.dp),
+                                tint = textColor.copy(alpha = 0.7f)
+                            )
+                        }
+                    }
+                }
             }
         }
+    }
+    
+    // Edit dialog
+    if (showEditDialog) {
+        AlertDialog(
+            onDismissRequest = { showEditDialog = false },
+            title = { Text("Edit Message") },
+            text = {
+                OutlinedTextField(
+                    value = editText,
+                    onValueChange = { editText = it },
+                    label = { Text("Message") },
+                    maxLines = 4
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (editText.isNotBlank() && editText != message.content) {
+                            onEditMessage(message.id, editText)
+                        }
+                        showEditDialog = false
+                    }
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 
